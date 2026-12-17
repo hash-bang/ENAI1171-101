@@ -1,0 +1,18 @@
+# Git repo ansible-pull checks out and applies
+ansible_pull_repo: https://github.com/hash-bang/ENAI1171-101
+
+# Branch / tag to track, empty = the repo's default branch
+ansible_pull_branch: ""
+
+# Playbook inside the repo to run
+ansible_pull_playbook: local.yml
+
+# Where the repo is checked out on the VM
+ansible_pull_workdir: /var/lib/ansible-pull
+
+# Log file for each run
+ansible_pull_logfile: /var/log/ansible-pull.log
+
+# Cron schedule - top of every hour from 06:00 to 18:00 inclusive
+ansible_pull_cron_minute: "0"
+ansible_pull_cron_hour: "6-18"

@@ -1,0 +1,51 @@
+# 11. 8GB swap file at /var/swap-8gb
+
+# Allocate + format in one step, skipped entirely once the file exists
+- name: Create and format the swap file
+  ansible.builtin.shell: "fallocate --length {{ swap_size }} {{ swap_file }} && chmod 0600 {{ swap_file }} && mkswap {{ swap_file }}"
+  args:
+    creates: "{{ swap_file }}"
+
+# Swap must only be readable by root
+- name: Lock down swap file permissions
+  ansible.builtin.file:
+    path: "{{ swap_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Persist the swap file in /etc/fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^{{ swap_file | regex_escape }}\s'
+    line: "{{ swap_file }} none swap sw 0 0"
+
+- name: Read active swap devices
+  ansible.builtin.command: swapon --show=NAME --noheadings
+  register: swap_active
+  changed_when: false
+
+- name: Activate the swap file
+  ansible.builtin.command: "swapon {{ swap_file }}"
+  when: swap_file not in swap_active.stdout_lines
+  changed_when: true
+
+# Optional cleanup of the stock Ubuntu swap file
+- name: Remove the default Ubuntu swap file
+  when: swap_remove_default
+  block:
+    - name: Turn off the default swap file
+      ansible.builtin.command: "swapoff {{ swap_default_file }}"
+      when: swap_default_file in swap_active.stdout_lines
+      changed_when: true
+
+    - name: Remove the default swap file from /etc/fstab
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: '^{{ swap_default_file | regex_escape }}\s'
+        state: absent
+
+    - name: Delete the default swap file
+      ansible.builtin.file:
+        path: "{{ swap_default_file }}"
+        state: absent

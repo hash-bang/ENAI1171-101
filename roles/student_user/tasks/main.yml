@@ -1,0 +1,36 @@
+# 1. Default `student` account with a home directory
+# 2. Passwordless sudo for that account
+
+- name: Create the student account and home directory
+  ansible.builtin.user:
+    name: "{{ student_user_name }}"
+    comment: Student
+    home: "{{ student_user_home }}"
+    create_home: true
+    shell: "{{ student_user_shell }}"
+    groups: "{{ student_user_groups }}"
+    append: true
+    password: "{{ student_user_password_hash | default(omit) }}"
+    update_password: on_create
+    state: present
+
+- name: Ensure the home directory exists with the correct ownership
+  ansible.builtin.file:
+    path: "{{ student_user_home }}"
+    state: directory
+    owner: "{{ student_user_name }}"
+    group: "{{ student_user_name }}"
+    mode: "0750"
+
+# Drop-in file rather than editing /etc/sudoers directly, validated with visudo
+# so a typo can never lock us out of sudo
+- name: Grant passwordless sudo to the student account
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/{{ student_user_name }}"
+    content: |
+      # Managed by Ansible (ENAI1171-101) - local changes will be overwritten
+      {{ student_user_name }} ALL=(ALL:ALL) NOPASSWD: ALL
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s

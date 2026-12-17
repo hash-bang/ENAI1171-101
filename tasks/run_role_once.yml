@@ -1,0 +1,21 @@
+# Applies one role then records it as done (at its current version) via a local fact
+# Included once per pending role from local.yml with `provision_role` set
+#
+# If any task in the role fails the play stops before the marker is written,
+# so the role is retried in full on the next run
+
+- name: "Apply role {{ provision_role }}"
+  ansible.builtin.include_role:
+    name: "{{ provision_role }}"
+
+# Make sure restarts etc. triggered by the role actually succeed before marking it done
+- name: "Run pending handlers for {{ provision_role }}"
+  ansible.builtin.meta: flush_handlers
+
+- name: "Mark as provisioned - {{ provision_role }}"
+  ansible.builtin.copy:
+    dest: "{{ provision_facts_dir }}/provisioned_{{ provision_role }}.fact"
+    content: "{{ {'role': provision_role, 'version': provision_roles[provision_role], 'completed': now(utc=true).isoformat()} | to_nice_json }}\n"
+    owner: root
+    group: root
+    mode: "0644"

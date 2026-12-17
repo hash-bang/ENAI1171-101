@@ -1,0 +1,47 @@
+# 6. Firefox from Mozilla's APT repo instead of the Snap
+
+- name: Add the Mozilla APT repository
+  ansible.builtin.deb822_repository:
+    name: mozilla
+    types: deb
+    uris: https://packages.mozilla.org/apt
+    suites: mozilla
+    components: main
+    signed_by: https://packages.mozilla.org/apt/repo-signing-key.gpg
+    state: present
+  register: firefox_mozilla_repo
+
+# Ubuntu's own `firefox` deb is a transitional package that installs the snap,
+# so packages.mozilla.org must always win
+- name: Prefer Mozilla's packages over Ubuntu's
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/mozilla.pref
+    content: |
+      # Managed by Ansible (ENAI1171-101)
+      Package: *
+      Pin: origin packages.mozilla.org
+      Pin-Priority: 1000
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Check which Firefox package is installed
+  ansible.builtin.command: dpkg-query --show --showformat='${Version}' firefox
+  register: firefox_version
+  changed_when: false
+  failed_when: false
+
+# The Ubuntu snap shim has a version like `1:1snap1-0ubuntu5` - remove it so
+# the real Mozilla build can take its place
+- name: Remove Ubuntu's snap-transitional Firefox package
+  ansible.builtin.apt:
+    name: firefox
+    state: absent
+    purge: true
+  when: "'snap' in firefox_version.stdout"
+
+- name: Install Firefox from Mozilla
+  ansible.builtin.apt:
+    name: firefox
+    state: present
+    update_cache: "{{ firefox_mozilla_repo is changed }}"

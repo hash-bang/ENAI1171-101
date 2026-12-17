@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Bootstrap a fresh Ubuntu 26.04 VM over SSH
+#
+# Installs Ansible + git on the VM then runs ansible-pull against this repo,
+# which applies local.yml and installs the hourly cron job that keeps the VM
+# up to date from then on
+#
+# Usage: ./bootstrap [ssh-options...] <user>@<host>
+#
+# Examples:
+#   ./bootstrap admin@192.168.1.50
+#   ./bootstrap -p 2222 admin@lab-vm.local
+#   ./bootstrap -i ~/.ssh/lab_key admin@lab-vm.local
+#
+# Environment:
+#   REPO   Git repo to pull (default: https://github.com/hash-bang/ENAI1171-101)
+set -euo pipefail
+
+REPO="${REPO:-https://github.com/hash-bang/ENAI1171-101}"
+
+usage() {
+	sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "$0"
+}
+
+if [[ $# -eq 0 || "$1" == '-h' || "$1" == '--help' ]]; then
+	usage
+	[[ $# -eq 0 ]] && exit 1 || exit 0
+fi
+
+# The last argument is the SSH destination, everything before it goes to ssh as-is
+DEST="${!#}"
+if [[ "$DEST" != *@* ]]; then
+	echo "Error: last argument must be the SSH destination as <user>@<host>, got '$DEST'" >&2
+	exit 1
+fi
+
+# Runs on the VM - sudo prompts once for the admin password, then caches it
+REMOTE_CMD="sudo apt-get update"
+REMOTE_CMD+=" && sudo apt-get install -y ansible-core git"
+REMOTE_CMD+=" && sudo ansible-pull --url $(printf '%q' "$REPO") --directory /var/lib/ansible-pull local.yml"
+
+echo "==> Bootstrapping $DEST from $REPO (this takes several minutes)"
+
+# -t gives sudo a terminal so it can prompt for the password
+ssh -t "$@" "$REMOTE_CMD"
+
+echo "==> Done - $DEST will now reapply the playbook hourly from 06:00 to 18:00"

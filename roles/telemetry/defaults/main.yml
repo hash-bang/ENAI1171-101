@@ -1,0 +1,24 @@
+# Telemetry / crash reporting / "phone home" packages to purge
+# Packages that are not installed (e.g. legacy Ubuntu One) are simply skipped
+telemetry_packages:
+  # Package usage statistics
+  - popularity-contest
+  # Ubuntu Insights / Ubuntu Report (hardware + install metrics)
+  - ubuntu-insights
+  - ubuntu-report
+  # Crash reporting
+  - apport
+  - apport-gtk
+  - apport-symptoms
+  - whoopsie
+  - kerneloops
+  # Zeitgeist activity logging
+  - zeitgeist
+  - zeitgeist-core
+  - zeitgeist-datahub
+  # Ubuntu One / Ubuntu SSO
+  - ubuntuone-client
+  - ubuntuone-client-data
+  - ubuntu-sso-client
+  # Amazon / web launchers
+  - ubuntu-web-launchers

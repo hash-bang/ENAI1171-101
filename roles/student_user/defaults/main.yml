@@ -1,0 +1,16 @@
+# Login name of the default lab account
+student_user_name: student
+
+# Home directory for the lab account
+student_user_home: "/home/{{ student_user_name }}"
+
+# Login shell
+student_user_shell: /bin/bash
+
+# Supplementary groups (appended, existing memberships are kept)
+student_user_groups: []
+
+# Optional SHA-512 password hash for the account, generate with:
+#   mkpasswd --method=sha-512
+# Left undefined the password is not managed (new accounts stay locked)
+# student_user_password_hash: "$6$..."

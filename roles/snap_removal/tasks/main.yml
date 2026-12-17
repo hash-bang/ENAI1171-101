@@ -1,0 +1,80 @@
+# 6. Remove the Firefox snap
+# 8. Remove Snap altogether and pin snapd so APT never reinstalls it
+
+- name: Check whether snap is installed
+  ansible.builtin.stat:
+    path: /usr/bin/snap
+  register: snap_removal_binary
+
+- name: Remove snaps
+  when: snap_removal_binary.stat.exists
+  block:
+    # Explicitly remove Firefox first (item 6) so the profile is purged cleanly
+    - name: Remove the Firefox snap
+      ansible.builtin.command: snap remove --purge firefox
+      register: snap_removal_firefox
+      changed_when: "'removed' in snap_removal_firefox.stdout"
+      failed_when:
+        - snap_removal_firefox.rc != 0
+        - "'is not installed' not in snap_removal_firefox.stderr"
+
+    - name: Stop snapd before purging
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop:
+        - snapd.socket
+        - snapd.service
+      failed_when: false
+
+# Purging snapd also unmounts and deletes every remaining snap
+# (autoremove deliberately NOT used - it can take the desktop meta packages with it)
+- name: Purge snapd and the GNOME Software snap plugin
+  ansible.builtin.apt:
+    name:
+      - snapd
+      - gnome-software-plugin-snap
+    state: absent
+    purge: true
+
+- name: Remove leftover snap directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /snap
+    - /var/snap
+    - /var/lib/snapd
+    - /var/cache/snapd
+    - /root/snap
+
+# Each user's ~/snap folder
+- name: Find per-user snap folders
+  ansible.builtin.find:
+    paths: /home
+    patterns: snap
+    file_type: directory
+    recurse: true
+    depth: 2
+  register: snap_removal_home_dirs
+
+- name: Remove per-user snap folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ snap_removal_home_dirs.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# Negative priority = APT will never install snapd, even as a dependency
+- name: Pin snapd so it can never be installed
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/nosnap.pref
+    content: |
+      # Managed by Ansible (ENAI1171-101) - Snap is not permitted on this system
+      Package: snapd
+      Pin: release a=*
+      Pin-Priority: -10
+    owner: root
+    group: root
+    mode: "0644"

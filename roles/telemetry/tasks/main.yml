@@ -1,0 +1,39 @@
+# 4. Remove Ubuntu / Canonical telemetry
+
+- name: Gather installed package facts
+  ansible.builtin.package_facts:
+    manager: apt
+
+# Only pass packages that are actually installed so APT never trips over
+# names that do not exist in the 26.04 archive
+- name: Purge telemetry packages
+  ansible.builtin.apt:
+    name: "{{ telemetry_packages | select('in', ansible_facts.packages) | list }}"
+    state: absent
+    purge: true
+  when: telemetry_packages | select('in', ansible_facts.packages) | list | length > 0
+
+# MOTD news fetches from motd.ubuntu.com on every login
+- name: Disable MOTD news
+  ansible.builtin.lineinfile:
+    path: /etc/default/motd-news
+    regexp: '^ENABLED='
+    line: ENABLED=0
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Stop the MOTD news timer
+  ansible.builtin.systemd_service:
+    name: motd-news.timer
+    state: stopped
+    enabled: false
+    masked: true
+  failed_when: false
+
+# Ubuntu Pro "ESM apps" advertising in apt output
+- name: Remove Ubuntu Pro apt advertising hook
+  ansible.builtin.file:
+    path: /etc/apt/apt.conf.d/20apt-esm-hook.conf
+    state: absent

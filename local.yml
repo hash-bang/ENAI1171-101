@@ -1,0 +1,139 @@
+# ENAI1171-101 lab VM provisioning playbook (Ubuntu 26.04)
+#
+# Named `local.yml` because that is the playbook `ansible-pull` looks for by
+# default, so the same file works for both:
+#
+#   Push: ansible-playbook local.yml -i <host>, -u <admin-user> --ask-become-pass
+#   Pull: ansible-pull -U https://github.com/hash-bang/ENAI1171-101 local.yml
+#
+# RUN-ONCE MODEL (VERSIONED)
+# --------------------------
+# Every role in `provision_roles` is run until it completes successfully, then
+# not again until its version number changes - so changes a student makes are
+# left alone. Completion is recorded as an Ansible local fact:
+#
+#   /etc/ansible/facts.d/provisioned_<role>.fact  ->  ansible_local.provisioned_<role>
+#   { "role": "<role>", "version": <n>, "completed": "<timestamp>" }
+#
+# A role runs if it has no marker, or its marker's version differs from the
+# version listed below. A role that fails is not marked, so the next hourly
+# ansible-pull retries it.
+#
+# To add a new action:  create roles/<name>/ and add `<name>: 1` to `provision_roles`
+# To re-run a changed role on every VM:  bump its version number
+#
+# Overrides (pass with -e):
+#   provision_only=fail2ban,swap   Only consider these roles
+#   provision_force=fail2ban       Re-run these roles even if their version matches
+
+- name: Provision ENAI1171-101 lab VM
+  hosts: all
+  become: true
+
+  vars:
+    # Role -> version. Order matters - roles run top to bottom
+    # Bump a version to make every VM re-run that role on its next pull
+    provision_roles:
+      # Prerequisite packages for the other roles
+      base: 1
+      # 1 + 2. `student` user, home directory and passwordless sudo
+      student_user: 1
+      # 3. Self-updating via ansible-pull + cron (hourly, 6am-6pm)
+      ansible_pull: 1
+      # 4. Strip Ubuntu / Canonical telemetry
+      telemetry: 1
+      # 6 + 8. Remove Firefox snap, then Snap entirely (must precede `firefox`)
+      snap_removal: 1
+      # 5. Google Chrome from Google's APT repo
+      google_chrome: 1
+      # 6. Firefox from Mozilla's APT repo
+      firefox: 1
+      # 7. Fail2Ban with the Bond University range whitelisted
+      fail2ban: 1
+      # 10. Automatic security updates
+      unattended_upgrades: 1
+      # 11. 8GB swap file at /var/swap-8gb
+      swap: 1
+
+    # Directory Ansible reads local facts from at the start of every run
+    provision_facts_dir: /etc/ansible/facts.d
+
+    # Comma separated overrides from the command line, as lists
+    provision_only_list: "{{ (provision_only | default('')).split(',') | map('trim') | select | list }}"
+    provision_force_list: "{{ (provision_force | default('')).split(',') | map('trim') | select | list }}"
+
+    # `role@version` for every role this playbook declares
+    provision_declared: >-
+      {{ provision_roles.keys()
+        | zip(provision_roles.values() | map('string'))
+        | map('join', '@')
+        | list }}
+
+    # Contents of every provisioned_<role>.fact marker on this machine
+    provision_markers: >-
+      {{ ansible_local | default({}) | dict2items
+        | selectattr('key', 'match', '^provisioned_')
+        | map(attribute='value')
+        | selectattr('version', 'defined')
+        | list }}
+
+    # `role@version` for every marker
+    provision_done: >-
+      {{ provision_markers | map(attribute='role')
+        | zip(provision_markers | map(attribute='version') | map('string'))
+        | map('join', '@')
+        | list }}
+
+    # Roles whose marker is missing or holds a different version
+    provision_stale: >-
+      {{ provision_declared
+        | reject('in', provision_done)
+        | map('regex_replace', '@[^@]*$', '')
+        | list }}
+
+    # What this run will actually do, in `provision_roles` order
+    provision_pending: >-
+      {{ provision_roles.keys()
+        | select('in', provision_stale + provision_force_list)
+        | select('in', provision_only_list or provision_roles.keys() | list)
+        | list }}
+
+  pre_tasks:
+    - name: Ensure we are running on Ubuntu
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Ubuntu'
+        fail_msg: "This playbook targets Ubuntu (26.04), found {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+        quiet: true
+
+    - name: Show which roles will run
+      ansible.builtin.debug:
+        msg: >-
+          {{ provision_pending
+              | zip(provision_pending | map('extract', provision_roles) | map('string'))
+              | map('join', ' v')
+              | join(', ')
+            if provision_pending
+            else 'Nothing to do - every role is already provisioned at its current version' }}
+
+    - name: Ensure the local facts directory exists
+      ansible.builtin.file:
+        path: "{{ provision_facts_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    # Only touch the network when there is actually something to install
+    - name: Refresh the APT cache (at most hourly)
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+      when: provision_pending | length > 0
+
+  tasks:
+    - name: Run each pending role once
+      ansible.builtin.include_tasks: tasks/run_role_once.yml
+      loop: "{{ provision_pending }}"
+      loop_control:
+        loop_var: provision_role

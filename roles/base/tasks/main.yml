@@ -1,0 +1,12 @@
+# Prerequisite packages the other roles rely on
+# (The Ubuntu check and APT cache refresh run on every pass, see pre_tasks in local.yml)
+
+- name: Install shared prerequisite packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      # Required by ansible.builtin.deb822_repository
+      - python3-debian
+    state: present

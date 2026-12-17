@@ -1,0 +1,11 @@
+# Addresses / ranges Fail2Ban must never ban
+fail2ban_ignoreip:
+  - 127.0.0.1/8
+  - ::1
+  # Bond University
+  - 131.244.245.0/24
+
+# Ban policy
+fail2ban_bantime: 1h
+fail2ban_findtime: 10m
+fail2ban_maxretry: 5

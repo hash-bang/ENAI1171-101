@@ -1,0 +1,37 @@
+# 5. Google Chrome APT source + google-chrome-stable
+
+# Stop Chrome's own postinst / cron.daily from writing a duplicate
+# google-chrome.list, which would conflict with our deb822 source
+- name: Prevent Chrome from managing its own APT source
+  ansible.builtin.copy:
+    dest: /etc/default/google-chrome
+    content: |
+      # Managed by Ansible (ENAI1171-101) - APT source lives in google-chrome.sources
+      repo_add_once="false"
+      repo_reenable_on_distupgrade="false"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Remove any legacy one-line Chrome APT source
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/google-chrome.list
+    state: absent
+
+- name: Add the Google Chrome APT repository
+  ansible.builtin.deb822_repository:
+    name: google-chrome
+    types: deb
+    uris: https://dl.google.com/linux/chrome/deb/
+    suites: stable
+    components: main
+    architectures: amd64
+    signed_by: https://dl.google.com/linux/linux_signing_key.pub
+    state: present
+  register: google_chrome_repo
+
+- name: Install Google Chrome
+  ansible.builtin.apt:
+    name: google-chrome-stable
+    state: present
+    update_cache: "{{ google_chrome_repo is changed }}"

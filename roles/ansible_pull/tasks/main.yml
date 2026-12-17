@@ -1,0 +1,59 @@
+# 3. Install ansible-pull and run it from root's crontab hourly 6am-6pm
+
+# ansible-pull ships as part of ansible-core, git is needed for the checkout
+- name: Install ansible-core (provides ansible-pull) and git
+  ansible.builtin.apt:
+    name:
+      - ansible-core
+      - git
+    state: present
+
+- name: Create the ansible-pull working directory
+  ansible.builtin.file:
+    path: "{{ ansible_pull_workdir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Create the ansible-pull log file
+  ansible.builtin.file:
+    path: "{{ ansible_pull_logfile }}"
+    state: touch
+    owner: root
+    group: adm
+    mode: "0640"
+    modification_time: preserve
+    access_time: preserve
+
+# flock stops a slow run overlapping with the next hourly one
+- name: Schedule ansible-pull via root's crontab
+  ansible.builtin.cron:
+    name: ansible-pull
+    user: root
+    minute: "{{ ansible_pull_cron_minute }}"
+    hour: "{{ ansible_pull_cron_hour }}"
+    job: >-
+      /usr/bin/flock -n /run/ansible-pull.lock
+      /usr/bin/ansible-pull
+      --url {{ ansible_pull_repo }}
+      {% if ansible_pull_branch %}--checkout {{ ansible_pull_branch }}{% endif %}
+      --directory {{ ansible_pull_workdir }}
+      {{ ansible_pull_playbook }}
+      >> {{ ansible_pull_logfile }} 2>&1
+
+- name: Rotate the ansible-pull log
+  ansible.builtin.copy:
+    dest: /etc/logrotate.d/ansible-pull
+    content: |
+      # Managed by Ansible (ENAI1171-101)
+      {{ ansible_pull_logfile }} {
+          weekly
+          rotate 4
+          compress
+          missingok
+          notifempty
+      }
+    owner: root
+    group: root
+    mode: "0644"

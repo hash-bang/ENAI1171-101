@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+
+[DEFAULT]
+# Never ban these addresses / ranges
+ignoreip = {{ fail2ban_ignoreip | join(' ') }}
+
+bantime  = {{ fail2ban_bantime }}
+findtime = {{ fail2ban_findtime }}
+maxretry = {{ fail2ban_maxretry }}
+
+# Ubuntu logs auth to the journal
+backend = systemd
+
+[sshd]
+enabled = true

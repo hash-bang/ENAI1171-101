@@ -1,0 +1,7 @@
+# Swap file location and size
+swap_file: /var/swap-8gb
+swap_size: 8G
+
+# Disable and delete the installer's default /swap.img so only one swap file is used
+swap_remove_default: true
+swap_default_file: /swap.img
